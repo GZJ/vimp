@@ -1,0 +1,96 @@
+#!/usr/bin/env bash
+# Launch vimp with an isolated Vim configuration.
+
+set -euo pipefail
+
+usage() {
+    cat <<'EOF'
+Usage: vimp [--player NAME] [DIRECTORY|PATTERN ...]
+
+Options:
+  -p, --player NAME  Select auto, mpv, vlc, ffplay, or a custom backend
+  -h, --help         Show this help
+  -v, --version      Show the vimp version
+
+The VIMP_PLAYER and VIMP_VIM_BINARY environment variables provide the same
+player and Vim executable settings.
+EOF
+}
+
+script_source=${BASH_SOURCE[0]}
+while [[ -h $script_source ]]; do
+    script_dir=$(cd -P -- "$(dirname -- "$script_source")" && pwd)
+    script_source=$(readlink "$script_source")
+    if [[ $script_source != /* ]]; then
+        script_source=$script_dir/$script_source
+    fi
+done
+script_dir=$(cd -P -- "$(dirname -- "$script_source")" && pwd)
+plugin_dir=$(cd -P -- "$script_dir/.." && pwd)
+
+player=${VIMP_PLAYER:-auto}
+targets=()
+while (($#)); do
+    case $1 in
+        -p|--player)
+            if (($# < 2)); then
+                echo "vimp: --player requires a value" >&2
+                exit 2
+            fi
+            player=$2
+            shift 2
+            ;;
+        -h|--help)
+            usage
+            exit 0
+            ;;
+        -v|--version)
+            echo 'vimp 0.1.0'
+            exit 0
+            ;;
+        --)
+            shift
+            targets+=("$@")
+            break
+            ;;
+        *)
+            targets+=("$1")
+            shift
+            ;;
+    esac
+done
+
+vim_binary=${VIMP_VIM_BINARY:-vim}
+if ! command -v "$vim_binary" >/dev/null 2>&1; then
+    echo "vimp: Vim executable not found: $vim_binary" >&2
+    exit 127
+fi
+
+export VIMP_PLUGIN_DIR=$plugin_dir
+export VIMP_PLAYER=$player
+
+# Vim expands these environment variables after startup.
+# shellcheck disable=SC2016
+vim_args=(
+    --clean
+    --cmd 'execute "set runtimepath^=" . fnameescape($VIMP_PLUGIN_DIR)'
+    -c 'runtime plugin/vimp.vim'
+)
+
+if ((${#targets[@]} == 1)) && [[ -d ${targets[0]} ]]; then
+    VIMP_START_DIR=$(cd -P -- "${targets[0]}" && pwd)
+    export VIMP_START_DIR
+    # shellcheck disable=SC2016
+    vim_args+=(-c 'execute "cd " . fnameescape($VIMP_START_DIR)')
+    vim_args+=(-c 'Vimp')
+elif ((${#targets[@]})); then
+    printf -v VIMP_START_PATTERNS '%s\n' "${targets[@]}"
+    VIMP_START_PATTERNS=${VIMP_START_PATTERNS%$'\n'}
+    export VIMP_START_PATTERNS
+    # shellcheck disable=SC2016
+    vim_args+=(-c 'call vimp#open(split($VIMP_START_PATTERNS, "\n", 1))')
+else
+    vim_args+=(-c 'Vimp')
+fi
+
+exec "$vim_binary" "${vim_args[@]}"

@@ -1,0 +1,13 @@
+# Vim
+*.swp
+*.swo
+*~
+.netrwhist
+Session.vim
+/doc/tags
+
+# OS
+.DS_Store
+Thumbs.db
+
+# The small synthetic MP3 fixtures under testdata/ are intentionally tracked.

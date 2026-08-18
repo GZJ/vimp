@@ -1,0 +1,374 @@
+*vimp.txt*              Vim terminal audio browser                    *vimp*
+
+==============================================================================
+CONTENTS                                                    *vimp-contents*
+
+  1. Introduction ................. |vimp-introduction|
+  2. Requirements ................. |vimp-requirements|
+  3. Installation ................. |vimp-installation|
+  4. Usage ........................ |vimp-usage|
+  5. Commands ...................... |vimp-commands|
+  6. Mappings ...................... |vimp-mappings|
+  7. Player backends ............... |vimp-players|
+  8. Configuration ................. |vimp-configuration|
+  9. Custom backends ............... |vimp-custom-players|
+ 10. Testing ....................... |vimp-testing|
+ 11. License ....................... |vimp-license|
+
+==============================================================================
+1. INTRODUCTION                                         *vimp-introduction*
+
+vimp is a small, keyboard-driven terminal audio browser.  It lists media
+files in a Vim buffer and runs the selected player as a Vim Job.  Player
+selection, the current file, and pause state are shown in the statusline.
+The browser preserves vimp's centered Matrix-green list and high-contrast
+active row.  Display padding is kept separate from the real file paths.
+Temporary changes to 'laststatus' and CursorLine are restored when leaving the
+vimp buffer.  A colorscheme selected while vimp is open remains in effect.
+
+Player support is provided by adapters.  vimp includes adapters for mpv,
+VLC/cvlc, and ffplay.  Other plugins may register adapters without modifying
+vimp itself; see |vimp-custom-players|.
+
+==============================================================================
+2. REQUIREMENTS                                          *vimp-requirements*
+
+- Vim 8.0 or newer with |+job| and |+channel|.
+- mpv, VLC/cvlc, ffplay, or a custom registered player.
+
+Browsing still works when no player is installed.  Playback displays an
+error until an available player is selected.
+
+Pause support depends on the backend and platform:
+
+  Backend       Unix                    MS-Windows ~
+  mpv           yes (POSIX control)     no
+  VLC/cvlc      yes (POSIX control)     no
+  ffplay        yes (POSIX control)     no
+
+Playback and stop remain available when pause is not supported.
+
+==============================================================================
+3. INSTALLATION                                          *vimp-installation*
+
+TERMINAL COMMAND~
+
+Install the complete runtime and a launcher under ~/.local/bin: >
+
+    curl -fsSL https://raw.githubusercontent.com/GZJ/vimp/main/install.sh | bash
+<
+The runtime defaults to $XDG_DATA_HOME/vimp, or ~/.local/share/vimp when
+XDG_DATA_HOME is unset.  VIMP_INSTALL_DIR and VIMP_BIN_DIR override these
+locations.  Run ./install.sh in a checkout to install that local source.
+
+On Windows PowerShell: >
+
+    irm https://raw.githubusercontent.com/GZJ/vimp/main/install.ps1 | iex
+<
+This installs the runtime under %LOCALAPPDATA%\vimp and creates
+$HOME\bin\vimp.cmd.  Add $HOME\bin to PATH if needed.  The -InstallDir,
+-BinDir, and -Ref parameters override the defaults when running a downloaded
+install.ps1 file.
+
+The command installation does not add |:Vimp| to an existing Vim session.
+Use one of the plugin installation methods below for that workflow.
+
+VIM PLUGIN~
+
+With vim-plug: >
+
+    Plug 'GZJ/vimp'
+<
+With Vim packages on Unix: >
+
+    git clone https://github.com/GZJ/vimp.git \
+      ~/.vim/pack/plugins/start/vimp
+    vim -u NONE \
+      -c 'helptags ~/.vim/pack/plugins/start/vimp/doc' -c quit
+<
+On Windows, clone the repository into: >
+
+    %USERPROFILE%\vimfiles\pack\plugins\start\vimp
+<
+==============================================================================
+4. USAGE                                                      *vimp-usage*
+
+Open the browser in the current directory: >
+
+    :Vimp
+<
+Filter with one or more Vim glob patterns: >
+
+    :Vimp *.flac
+    :Vimp *.mp3 *.ogg
+    :Vimp **/*.mp3
+<
+The optional launchers start an isolated Vim using |--clean|: >
+
+    ./bin/vimp
+    ./bin/vimp ~/Music
+    ./bin/vimp --player ffplay '*.mp3'
+    VIMP_PLAYER=vlc ./bin/vimp ~/Music
+<
+PowerShell: >
+
+    .\bin\vimp.ps1 -Path "$HOME\Music" -Player vlc
+<
+Set $VIMP_VIM_BINARY if the Vim executable has a non-default name or path.
+Set $VIMP_PLAYER to select a backend for either launcher.
+
+==============================================================================
+5. COMMANDS                                                *vimp-commands*
+
+                                                        *:Vimp*
+:Vimp [patterns]
+        Open a vimp buffer.  With no arguments, patterns come from
+        |g:vimp_patterns|.  Multiple arguments are separate Vim globs.
+
+                                                        *:VimpPlay*
+:VimpPlay
+        Play the file under the cursor.
+
+                                                        *:VimpToggle*
+:VimpToggle
+        Pause or resume the active player.  Start the selected file if no
+        player is active.  Warn without stopping when pause is unsupported.
+
+                                                        *:VimpStop*
+:VimpStop
+        Stop the active player and clear playback state.
+
+                                                        *:VimpNext*
+:VimpNext
+        Move to and play the next entry.  Wrap after the last entry.
+
+                                                        *:VimpPrev*
+:VimpPrev
+        Move to and play the previous entry.  Wrap before the first entry.
+
+                                                        *:VimpRefresh*
+:VimpRefresh
+        Rescan files using the pattern that opened the current buffer.
+
+                                                        *:VimpPlayers*
+:VimpPlayers
+        Show all registered players, their executable status, and whether
+        they support pause on the current platform.
+
+                                                        *:VimpPlayer*
+:VimpPlayer [name]
+        With no name, show the configured and resolved player.  With a name,
+        stop playback and select auto, mpv, vlc, ffplay, or a registered
+        custom backend.
+
+                                                        *:VimpHelp*
+:VimpHelp
+        Show a one-line key summary.
+
+                                                        *:VimpVersion*
+:VimpVersion
+        Show the installed vimp version.
+
+==============================================================================
+6. MAPPINGS                                                *vimp-mappings*
+
+The following mappings exist only in a vimp buffer:
+
+  <CR>          Play the selected file
+  <Space>       Pause/resume, or play when stopped
+  s             Stop playback
+  j / k         Move down / up
+  J / K         Play next / previous with wrapping
+  r             Refresh with the active pattern
+  ?             Show the key summary
+  q             Stop playback and close the buffer
+
+The optional global mappings are:
+
+  <Leader>vm    <Plug>(vimp-open)
+  <Leader>vp    <Plug>(vimp-play)
+  <Leader>vs    <Plug>(vimp-stop)
+  <Leader>vt    <Plug>(vimp-toggle)
+
+Set |g:vimp_no_mappings| before the plugin loads to omit the global mappings.
+The <Plug> mappings are always available for custom mappings.  vimp does not
+replace an existing mapping on a default leader key.
+
+==============================================================================
+7. PLAYER BACKENDS                                          *vimp-players*
+
+The default player choice is "auto".  Automatic selection uses this order:
+
+    mpv -> vlc -> ffplay -> available custom players
+
+Change the order with |g:vimp_player_order|.  Use |:VimpPlayers| to inspect
+the current registry, or |:VimpPlayer| to switch at runtime.
+
+                                                              *vimp-mpv*
+mpv ~
+    Starts audio-only, without loading the user's mpv configuration.  On
+    Unix, vimp pauses and resumes the player using POSIX process control.
+    Extra arguments may override the built-in defaults.
+
+                                                              *vimp-vlc*
+VLC/cvlc ~
+    Starts VLC's dummy interface in audio-only, single-instance-independent
+    mode.  On Unix, vimp uses POSIX process control for pause and resume.
+
+                                                              *vimp-ffplay*
+ffplay ~
+    Starts with -nodisp and -autoexit.  On Unix, vimp pauses and resumes the
+    player using POSIX process control.
+
+All commands are passed to |job_start()| as Lists.  Filenames and configured
+arguments are never concatenated into a shell command.
+
+==============================================================================
+8. CONFIGURATION                                      *vimp-configuration*
+
+Set configuration variables before plugin/vimp.vim is sourced.
+
+                                                        *g:vimp_player*
+g:vimp_player
+        String.  Player name or "auto".  Default: "auto" or $VIMP_PLAYER.
+
+                                                  *g:vimp_player_order*
+g:vimp_player_order
+        List of names used for automatic detection.
+        Default: ['mpv', 'vlc', 'ffplay'].
+
+                                            *g:vimp_player_executables*
+g:vimp_player_executables
+        Dictionary mapping a player name to an executable name or path.
+        An explicit unavailable path makes that backend unavailable.
+
+                                                *g:vimp_player_options*
+g:vimp_player_options
+        Dictionary mapping a player name to a List of extra arguments.
+        List items preserve spaces and do not pass through a shell.
+
+                                                       *g:vimp_patterns*
+g:vimp_patterns
+        List of default Vim glob patterns.  Default: >
+
+          ['*.mp3', '*.flac', '*.wav', '*.ogg', '*.m4a', '*.wma',
+           '*.aac', '*.opus']
+<
+                                                        *g:vimp_verbose*
+g:vimp_verbose
+        Number.  Set to non-zero to log player commands and output.
+
+HIGHLIGHTS~
+
+VimpMatrixText
+        Media-list text.  Matrix green by default.
+
+VimpCursorLine
+        Active media row.  Black on bright green by default.
+
+VimpStatusLine
+        The vimp statusline.  Black on bright green by default.
+
+Define these groups before vimp loads to customize the colors.
+        Default: 0.
+
+                                                    *g:vimp_no_mappings*
+g:vimp_no_mappings
+        Number.  Set to non-zero to omit global leader mappings.
+        Default: 0.
+
+Example: >
+
+    let g:vimp_player = 'mpv'
+    let g:vimp_player_order = ['mpv', 'vlc', 'ffplay']
+    let g:vimp_player_executables = {
+          \ 'mpv': '/opt/media players/mpv',
+          \ 'vlc': 'cvlc',
+          \}
+    let g:vimp_player_options = {
+          \ 'mpv': ['--volume=70'],
+          \ 'vlc': ['--no-repeat'],
+          \}
+    let g:vimp_patterns = ['*.mp3', '*.flac', '*.opus']
+<
+The prototype variables g:vimp_mpv_binary and g:vimp_mpv_flags remain
+supported for compatibility.  New setups should use
+|g:vimp_player_executables| and |g:vimp_player_options|.
+
+==============================================================================
+9. CUSTOM BACKENDS                                    *vimp-custom-players*
+
+Register a backend with |vimp#player#register()| after vimp is on
+'runtimepath': >
+
+    function! MyPlayerCommand(executable, file, options) abort
+      return [a:executable, '--audio-only'] + a:options + [a:file]
+    endfunction
+
+    function! MyPlayerToggle(job, paused) abort
+      call ch_sendraw(job_getchannel(a:job), "pause\n")
+      return 1
+    endfunction
+
+    call vimp#player#register('myplayer', {
+          \ 'display_name': 'My Player',
+          \ 'executables': ['myplayer', 'myplayer.exe'],
+          \ 'command': function('MyPlayerCommand'),
+          \ 'toggle_pause': function('MyPlayerToggle'),
+          \})
+<
+The specification keys are:
+
+  display_name     Optional user-facing name.
+  executables      Required non-empty List of executable candidates.
+  command          Required Funcref(executable, file, options).  It must
+                   return a non-empty command List for |job_start()|.
+  toggle_pause     Optional Funcref(job, paused).  Return non-zero when the
+                   pause/resume request succeeds.
+  cleanup          Optional Funcref(job), called when playback state resets.
+
+Player names must match ^[a-z][a-z0-9_-]*$.  A custom backend participates in
+automatic discovery after the names in |g:vimp_player_order|, or may be added
+to that List for higher priority.
+
+Public player functions include:
+
+  vimp#player#register(name, spec)
+  vimp#player#names()
+  vimp#player#available()
+  vimp#player#is_available(name)
+  vimp#player#resolve(name)
+  vimp#player#command(name, file)
+
+==============================================================================
+10. TESTING                                                *vimp-testing*
+
+From the repository root: >
+
+    ./test/demo.sh
+    ./test/demo.sh --player ffplay
+<
+The demo opens an interactive Vim buffer containing the bundled synthetic
+tones.  Press Enter to play, ? for help, and q to stop playback and quit.
+
+Run the non-interactive regression suite with: >
+
+    ./test/run.sh
+<
+The suite runs Vim without a vimrc and checks registration, file discovery,
+patterns, refresh, empty directories, navigation, paths with spaces, pause
+state, process exit cleanup, line endings, launcher syntax, and MP3 fixtures.
+
+The audio under testdata/ consists of short, low-volume synthetic tones.  It
+contains no third-party music.
+
+==============================================================================
+11. LICENSE                                                *vimp-license*
+
+Copyright (c) 2024-2026 GZJ and vimp contributors.
+Released under the MIT License.  See the LICENSE file in the repository.
+
+Repository: https://github.com/GZJ/vimp
+
+==============================================================================
+vim:tw=78:ts=8:ft=help:norl:
