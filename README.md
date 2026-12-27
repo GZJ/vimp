@@ -184,6 +184,8 @@ let g:vimp_player_options = {
       \}
 
 let g:vimp_patterns = ['*.mp3', '*.flac', '*.wav', '*.ogg', '*.opus']
+" Stop after this many unique file matches. Set to 0 for no limit.
+let g:vimp_max_files = 10000
 let g:vimp_verbose = 0
 let g:vimp_no_mappings = 1
 ```

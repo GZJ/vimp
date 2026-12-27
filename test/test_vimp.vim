@@ -139,6 +139,15 @@ call assert_equal('sine*.mp3', b:vimp_pattern)
 execute 'Vimp *.mp3 sine*.mp3'
 call assert_equal(3, line('$'))
 
+let g:vimp_max_files = 2
+execute 'Vimp sine*.mp3 sine*.mp3 *.mp3'
+call assert_equal(2, len(b:vimp_files))
+call assert_notequal(b:vimp_files[0], b:vimp_files[1])
+let g:vimp_max_files = 0
+call vimp#refresh()
+call assert_equal(3, len(b:vimp_files))
+unlet g:vimp_max_files
+
 execute 'Vimp tone\ with\ spaces.mp3'
 call assert_equal(1, line('$'))
 call assert_equal('tone with spaces.mp3', vimp#selected_file())

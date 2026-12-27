@@ -256,17 +256,27 @@ function! vimp#list(...) abort
   let b:vimp_pattern = join(patterns, ' ')
 
   let files = []
+  let seen = {}
+  let max_files = get(g:, 'vimp_max_files', 10000)
   for pattern in patterns
     if type(pattern) != type('') || empty(pattern)
       continue
     endif
     for file in glob(pattern, 0, 1)
-      if filereadable(fnamemodify(file, ':p'))
+      if !has_key(seen, file) && filereadable(fnamemodify(file, ':p'))
+        let seen[file] = 1
         call add(files, file)
+        if max_files > 0 && len(files) >= max_files
+          break
+        endif
       endif
     endfor
+    if max_files > 0 && len(files) >= max_files
+      echom '[vimp] Reached g:vimp_max_files (' . max_files . '); refine the pattern or increase the limit'
+      break
+    endif
   endfor
-  let files = uniq(sort(files))
+  call sort(files)
   let b:vimp_files = copy(files)
 
   setlocal modifiable
